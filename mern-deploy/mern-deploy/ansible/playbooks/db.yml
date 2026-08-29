@@ -1,0 +1,142 @@
+---
+- name: Configure MongoDB database server
+  hosts: db
+  become: true
+
+  tasks:
+    - name: Update apt cache and upgrade packages
+      apt:
+        update_cache: true
+        upgrade: safe
+        cache_valid_time: 3600
+
+    - name: Install prerequisites
+      apt:
+        name:
+          - gnupg
+          - curl
+          - ufw
+        state: present
+
+    - name: Add MongoDB 6.0 APT signing key
+      ansible.builtin.get_url:
+        url: "https://pgp.mongodb.com/server-6.0.asc"
+        dest: /usr/share/keyrings/mongodb-server-6.0.asc
+        mode: "0644"
+
+    - name: Add MongoDB 6.0 repository
+      apt_repository:
+        repo: "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-6.0.asc] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/6.0 multiverse"
+        state: present
+        filename: mongodb-org-6.0
+
+    - name: Install mongodb-org
+      apt:
+        name: mongodb-org
+        state: present
+        update_cache: true
+
+    - name: Ensure MongoDB is started and enabled
+      service:
+        name: mongod
+        state: started
+        enabled: true
+
+    - name: Configure MongoDB to bind to all interfaces (reachable only via SG-restricted private network)
+      lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^(\s*)bindIp:'
+        line: '  bindIp: 0.0.0.0'
+      notify: restart mongod
+
+    - name: Create MongoDB admin (root) user
+      community.mongodb.mongodb_user:
+        login_port: 27017
+        database: admin
+        name: "{{ mongo_admin_user }}"
+        password: "{{ mongo_admin_password }}"
+        roles: root
+        state: present
+      register: admin_user_created
+      ignore_errors: true   # fails harmlessly if auth is already enabled from a prior run
+
+    - name: Enable MongoDB authentication
+      lineinfile:
+        path: /etc/mongod.conf
+        regexp: '^security:'
+        line: 'security:'
+        insertafter: '^#security:'
+      notify: restart mongod
+
+    - name: "Add authorization: enabled under security block"
+      lineinfile:
+        path: /etc/mongod.conf
+        line: '  authorization: enabled'
+        insertafter: '^security:'
+      notify: restart mongod
+
+    - name: Restart MongoDB to apply auth + bindIp changes
+      service:
+        name: mongod
+        state: restarted
+
+    - name: Create application database and app-level user
+      community.mongodb.mongodb_user:
+        login_user: "{{ mongo_admin_user }}"
+        login_password: "{{ mongo_admin_password }}"
+        login_database: admin
+        login_port: 27017
+        database: "{{ mongo_db_name }}"
+        name: "{{ mongo_app_user }}"
+        password: "{{ mongo_app_password }}"
+        roles: "readWrite"
+        state: present
+
+    ###################################################
+    # Security hardening
+    ###################################################
+    - name: UFW - allow OpenSSH
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+
+    - name: UFW - allow MongoDB only from the public subnet (where the web server lives)
+      community.general.ufw:
+        rule: allow
+        port: "27017"
+        proto: tcp
+        src: "{{ public_subnet_cidr }}"
+
+    - name: UFW - set default deny incoming
+      community.general.ufw:
+        direction: incoming
+        policy: deny
+
+    - name: UFW - enable firewall
+      community.general.ufw:
+        state: enabled
+
+    - name: Disable SSH root login
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PermitRootLogin'
+        line: 'PermitRootLogin no'
+      notify: restart sshd
+
+    - name: Disable SSH password authentication (key-based only)
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+      notify: restart sshd
+
+  handlers:
+    - name: restart mongod
+      service:
+        name: mongod
+        state: restarted
+
+    - name: restart sshd
+      service:
+        name: ssh
+        state: restarted

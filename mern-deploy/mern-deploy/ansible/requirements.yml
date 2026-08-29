@@ -1,0 +1,5 @@
+---
+collections:
+  - name: community.general
+  - name: community.mongodb
+  - name: amazon.aws   # only needed if you use the dynamic inventory plugin

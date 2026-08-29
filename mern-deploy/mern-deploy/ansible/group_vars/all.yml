@@ -1,0 +1,22 @@
+---
+# Application source
+repo_url: "https://github.com/UnpredictablePrashant/TravelMemory.git"
+app_dir: "/home/ubuntu/TravelMemory"
+node_version: "18"
+
+# MongoDB
+mongo_db_name: "travelmemory"
+mongo_app_user: "travelmemory_app"
+mongo_app_password: "ChangeMe_StrongPassword123!"   # override via --vault or -e at runtime
+mongo_admin_user: "admin"
+mongo_admin_password: "ChangeMe_StrongAdminPassword123!"
+
+# The db host's private IP as reachable from the web server (same value as
+# db_server_private_ip in terraform output). Used to build the Mongo connection string.
+db_private_ip: "<DB_SERVER_PRIVATE_IP>"
+
+# Must match the public_subnet_cidr used in terraform/variables.tf - used by
+# the db playbook's ufw rule to scope MongoDB access to the web tier only.
+public_subnet_cidr: "10.0.1.0/24"
+
+backend_port: 3000

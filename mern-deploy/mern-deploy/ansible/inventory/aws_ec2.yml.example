@@ -1,0 +1,18 @@
+# Optional alternative to the static hosts.ini file.
+# Requires: pip install boto3 botocore, and the amazon.aws collection
+#   ansible-galaxy collection install amazon.aws
+# Use with: ansible-playbook -i inventory/aws_ec2.yml.example playbooks/site.yml
+# (rename to aws_ec2.yml to activate)
+
+plugin: amazon.aws.aws_ec2
+regions:
+  - ap-south-1
+filters:
+  tag:Project: travelmemory
+  instance-state-name: running
+keyed_groups:
+  - key: tags.Role
+    prefix: ""
+    separator: ""
+compose:
+  ansible_host: public_ip_address | default(private_ip_address)
