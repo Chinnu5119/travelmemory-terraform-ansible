@@ -1,0 +1,15 @@
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/terraform.tfvars
+terraform/.terraform.lock.hcl
+terraform/crash.log
+
+# Ansible
+*.pem
+*.retry
+ansible/*.log
+
+# Misc
+.DS_Store
